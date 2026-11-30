@@ -7008,18 +7008,18 @@ offload patches completely clean for DSA-switched routers (ZTE SR1010).
 +		prog[4] = zx279133_ppu_cbr_raw(7023U, 14U, 0U, 6U, 6U, true);
 +	}
 +	/*
-+	 * Downstream (PON-ingress) robustness: the 6898 iswanport dispatch,
-+	 * the in_port/tag_cnt pre-filters and the wire-VID comparator can
-+	 * misroute or drop valid wire frames on some port-role/parser setups,
-+	 * silently losing downstream hardware offload.  Funnel those frames
-+	 * back into the D-13 checks; the SA/DA ZCAM lookups, the sa_port==0
-+	 * roam guard and the per-bridge DA egress remain the correctness
-+	 * boundary.  With a single active bridge the wire-VID gate is
-+	 * relaxed as well (multi-bridge setups keep the strict match).
++	 * Downstream (PON-ingress) robustness: on GEM ingress the parser
++	 * metadata (unicast flag at 6897 and the wire-VID field) may be
++	 * missing or differ, silently diverting every wire frame into the
++	 * OEM software path.  Funnel those frames into the D-13 checks
++	 * instead; the SA/DA ZCAM lookups, the sa_port==0 roam guard and
++	 * the DA-miss flood punt remain the correctness boundary.  With a
++	 * single active bridge the wire-VID gate is relaxed as well
++	 * (multi-bridge setups keep the strict match).
 +	 */
++	prog[1] = zx279133_ppu_jmp_raw(6898U, 6897U);
 +	prog[4] = zx279133_ppu_jmp_raw(6901U, 6900U);
 +	prog[5] = zx279133_ppu_jmp_raw(6902U, 6901U);
-+	ext_prog[1] = zx279133_ppu_jmp_raw(6901U, 7033U);
 +	ext_prog[57] = zx279133_ppu_jmp_raw(6901U, 7089U);
 +	{
 +		unsigned int a, active = 0;
