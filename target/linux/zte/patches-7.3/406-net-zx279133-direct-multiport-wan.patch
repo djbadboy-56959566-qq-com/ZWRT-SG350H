@@ -4965,7 +4965,7 @@ offload patches completely clean for DSA-switched routers (ZTE SR1010).
  			for (j = 0; j < p->map_count; j++) {
  				unsigned int offset = p->map[j].offset;
  				u8 map = eth->rx_rss_map[p->map[j].port];
-@@ -3223,6 +3999,2610 @@
+@@ -3223,6 +3999,2621 @@
  		if (ret)
  			return ret;
  	}
@@ -7008,16 +7008,27 @@ offload patches completely clean for DSA-switched routers (ZTE SR1010).
 +		prog[4] = zx279133_ppu_cbr_raw(7023U, 14U, 0U, 6U, 6U, true);
 +	}
 +	/*
-+	 * Downstream (PON-ingress) robustness: the 6898 iswanport dispatch
-+	 * and the in_port/tag_cnt pre-filters can misroute valid wire frames
-+	 * into the OEM software path on some port-role setups, silently
-+	 * losing downstream hardware offload.  Re-enter the D-13 wire-VID
-+	 * checks instead of punting; those checks, the SA/DA ZCAM lookups
-+	 * and the sa_port==0 roam guard remain the correctness boundary.
++	 * Downstream (PON-ingress) robustness: the 6898 iswanport dispatch,
++	 * the in_port/tag_cnt pre-filters and the wire-VID comparator can
++	 * misroute or drop valid wire frames on some port-role/parser setups,
++	 * silently losing downstream hardware offload.  Funnel those frames
++	 * back into the D-13 checks; the SA/DA ZCAM lookups, the sa_port==0
++	 * roam guard and the per-bridge DA egress remain the correctness
++	 * boundary.  With a single active bridge the wire-VID gate is
++	 * relaxed as well (multi-bridge setups keep the strict match).
 +	 */
 +	prog[4] = zx279133_ppu_jmp_raw(6901U, 6900U);
 +	prog[5] = zx279133_ppu_jmp_raw(6902U, 6901U);
++	ext_prog[1] = zx279133_ppu_jmp_raw(6901U, 7033U);
 +	ext_prog[57] = zx279133_ppu_jmp_raw(6901U, 7089U);
++	{
++		unsigned int a, active = 0;
++
++		for (a = 0; a < ZX279133_MAX_L2_PON_BRIDGES; a++)
++			active += !!eth->l2br_slots[a].active;
++		if (active == 1)
++			prog[10] = zx279133_ppu_jmp_raw(6907U, 6906U);
++	}
 +	for (p = 1U; p <= 6U; p++) {
 +		for (k = 0; k < ZX279133_MAX_L2_PON_BRIDGES; k++) {
 +			const struct zx279133_l2br_slot *s = &eth->l2br_slots[k];
