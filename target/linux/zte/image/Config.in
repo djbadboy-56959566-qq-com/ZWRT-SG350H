@@ -102,44 +102,4 @@ config ZTE_ZX279133_ONU_PON_DEPS
 	select PACKAGE_ubi-utils
 	select PACKAGE_nand-utils
 
-config ZTE_ZX279133_MULTI_WAN
-	bool "Multi-WAN / dual-ISP support (mwan3 + LuCI)"
-	depends on TARGET_zte_zx279133
-	default n
-	select PACKAGE_mwan3
-	select PACKAGE_luci-app-mwan3 if PACKAGE_luci-mod-admin-full
-	select PACKAGE_luci-i18n-mwan3-zh-cn if PACKAGE_luci-mod-admin-full
-	help
-	  Dual-ISP (multi-WAN) load balancing and failover with mwan3.
-
-	  On direct-GE multi-port boards (STAR SG350H and homologous) any
-	  LAN port may serve as a secondary Ethernet WAN: remove it from
-	  br-lan, put it into a wan/firewall zone and the zx279133-wan-ports
-	  hotplug sync marks that port as a WAN-type port in the NPU, so
-	  both the PON WAN and the Ethernet WAN keep hardware flow offload.
-
-config ZTE_ZX279133_COMMON_APPS
-	bool "Common home-router plugins (UPnP/WOL/traffic stats/USB storage)"
-	depends on TARGET_zte_zx279133
-	default n
-	select PACKAGE_miniupnpd-nftables
-	select PACKAGE_luci-app-upnp if PACKAGE_luci-mod-admin-full
-	select PACKAGE_etherwake
-	select PACKAGE_luci-app-wol if PACKAGE_luci-mod-admin-full
-	select PACKAGE_nlbwmon
-	select PACKAGE_luci-app-nlbwmon if PACKAGE_luci-mod-admin-full
-	select PACKAGE_vnstat2
-	select PACKAGE_luci-app-vnstat2 if PACKAGE_luci-mod-admin-full
-	select PACKAGE_block-mount
-	select PACKAGE_e2fsprogs
-	select PACKAGE_kmod-fs-ext4
-	select PACKAGE_kmod-fs-vfat
-	select PACKAGE_kmod-nls-utf8
-	select PACKAGE_ntfs-3g
-	help
-	  Everyday plugins: UPnP/IGD + PCP port mapping (miniupnpd nftables
-	  variant for firewall4), Wake-on-LAN, per-client traffic accounting
-	  (nlbwmon) and interface graphs (vnstat2), USB storage automount
-	  (ext4/vfat/ntfs).
-
 endif
