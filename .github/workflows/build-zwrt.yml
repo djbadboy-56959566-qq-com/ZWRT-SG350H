@@ -1,23 +1,26 @@
-# GitHub Actions 云端编译 ZWRT（STAR SG350H，双 WAN + 常用插件版）
+# GitHub Actions 云端编译 ZWRT（STAR SG350H，双WAN + Lucky + Tailscale + IPTV）
 #
-# 用法（二选一）：
-#   A. 全自动：把 GitHub PAT（classic，勾 repo + workflow）交给助手，
-#      由助手建 fork、推送本 workflow 与 sg350h-dualwan.config、触发并盯完构建；
-#   B. 手动：fork fxfall/ZWRT 后，按 GITHUB-ACTIONS-使用说明.md 在网页上
-#      创建本文件（.github/workflows/build-zwrt.yml）和 sg350h-dualwan.config，
-#      然后在 Actions 页手动 Run workflow。
+# 触发方式：
+#   * 每周五 22:00 UTC（北京周六 06:00）自动编译上游最新源码
+#   * 也可在 Actions 页手动 Run workflow
 #
-# 编译产物在 Artifacts「zwrt-sg350h-dualwan」里：
-#   *-squashfs-sysupgrade.bin   日常升级
+# 每周自动构建成功后发布到 Releases 的滚动预发布「weekly」；
+# 手动触发仅上传 Artifact「zwrt-sg350h-dualwan」（保留 30 天）。
+#
+# 产物：
+#   *-squashfs-sysupgrade.bin   日常升级（保留配置）
 #   *-initramfs-factory.bin     救砖/首刷
 #   *-initramfs.itb             内存启动调试
-#
-# 磁盘策略：公共 runner 根分区小，整个源码搬到 /mnt 大临时盘上编译。
 
 name: Build ZWRT SG350H dual-WAN
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '0 22 * * 5'
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -26,6 +29,14 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Sync to latest upstream
+        run: |
+          git remote add upstream https://github.com/fxfall/ZWRT.git
+          git fetch --depth 1 upstream master
+          git checkout -B build upstream/master
+          git checkout master -- sg350h-dualwan.config
+          git log --oneline -1
 
       - name: Free disk space
         run: |
@@ -63,12 +74,42 @@ jobs:
           ./scripts/feeds update -a
           ./scripts/feeds install -a
 
-      - name: Configure (SG350H + dual-WAN + common plugins)
+      - name: Add Lucky (official standard build)
+        working-directory: /mnt/zwrt
+        run: |
+          curl -sL https://github.com/gdy666/luci-app-lucky/archive/refs/heads/main.tar.gz | tar xz
+          mkdir -p package/custom
+          cp -r luci-app-lucky-main/lucky luci-app-lucky-main/luci-app-lucky package/custom/
+          grep PKG_VERSION package/custom/lucky/Makefile | head -1
+
+      - name: Disable stale patches (already merged upstream)
+        working-directory: /mnt/zwrt
+        run: |
+          rm -f tools/bc/patches/000-getopt-prototype.patch
+          rm -f package/libs/mbedtls/patches/001-*.patch package/libs/mbedtls/patches/002-*.patch
+          rm -f package/utils/ucode/patches/100-*.patch package/utils/ucode/patches/12*.patch
+          echo "stale patches removed"
+
+      - name: Bump Tailscale to 1.104.7 with Go 1.27 (security fix)
+        working-directory: /mnt/zwrt
+        run: |
+          cp -r feeds/packages/lang/golang/golang1.26 feeds/packages/lang/golang/golang1.27
+          sed -i 's/golang1\.26/golang1.27/g' feeds/packages/lang/golang/golang1.27/Makefile
+          sed -i 's/^GO_VERSION_MAJOR_MINOR:=1.26/GO_VERSION_MAJOR_MINOR:=1.27/' feeds/packages/lang/golang/golang1.27/Makefile
+          sed -i 's/^PKG_HASH:=4f668a32fbfc1132e6a881fb968c2f1dada631492a339211735fbb255a42602d/PKG_HASH:=73cfb8571aec0c01177687db87163d46aa20e9779672772891aa17654d9a6099/' feeds/packages/lang/golang/golang1.27/Makefile
+          ln -sf /mnt/zwrt/feeds/packages/lang/golang/golang1.27 package/feeds/packages/golang1.27
+          sed -i 's/^GO_DEFAULT_VERSION:=1.26/GO_DEFAULT_VERSION:=1.27/' feeds/packages/lang/golang/golang-values.mk
+          sed -i 's/^PKG_VERSION:=1.98.3/PKG_VERSION:=1.104.7/' feeds/packages/net/tailscale/Makefile
+          sed -i 's/^PKG_HASH:=9283ddbbf0a21ad37c725e09ac302aa96b37f00ca4b4142c00519cf983de0aa1/PKG_HASH:=fa1c922b33d0f6db6b073800d7a62fa84081323d247b21547c63a98ed7ecac14/' feeds/packages/net/tailscale/Makefile
+          sed -i 's|PKG_BUILD_DEPENDS:=golang/host|PKG_BUILD_DEPENDS:=golang1.27/host|' feeds/packages/net/tailscale/Makefile
+          grep -E '^PKG_VERSION|^PKG_HASH' feeds/packages/net/tailscale/Makefile | head -2
+
+      - name: Configure (SG350H + dual-WAN + plugins)
         working-directory: /mnt/zwrt
         run: |
           cp sg350h-dualwan.config .config
           make defconfig
-          grep -E 'MULTI_WAN|COMMON_APPS|PACKAGE_mwan3|luci-app-mwan3|miniupnpd' .config || true
+          grep -E 'PACKAGE_(mwan3|lucky|tailscale|luci-app-zte-iptv)=y' .config || true
 
       - name: Cache downloads
         uses: actions/cache@v4
@@ -88,6 +129,7 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/out"
           cp /mnt/zwrt/bin/targets/zte/zx279133/*.bin "$GITHUB_WORKSPACE/out/" 2>/dev/null || true
           cp /mnt/zwrt/bin/targets/zte/zx279133/*.itb "$GITHUB_WORKSPACE/out/" 2>/dev/null || true
+          cd "$GITHUB_WORKSPACE/out" && sha256sum * > SHA256SUMS.txt
           ls -lh "$GITHUB_WORKSPACE/out/"
           df -h / /mnt
 
@@ -97,3 +139,14 @@ jobs:
           name: zwrt-sg350h-dualwan
           path: out/
           retention-days: 30
+
+      - name: Publish weekly prerelease
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd out
+          gh release delete weekly -y --repo "$GITHUB_REPOSITORY" || true
+          gh release create weekly ./* --repo "$GITHUB_REPOSITORY" --prerelease \
+            --title "ZWRT SG350H 每周自动构建 $(date -u +%F)" \
+            --notes "每周自动构建（上游最新源码 + Lucky + Tailscale 1.104.7 + ZTE IPTV + 双WAN/UPnP/WOL）。刷机用 squashfs-sysupgrade.bin（保留配置）。"
