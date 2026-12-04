@@ -9,8 +9,7 @@
 #
 # 产物：
 #   *-squashfs-sysupgrade.bin   日常升级（保留配置）
-#   *-initramfs-factory.bin     救砖/首刷
-#   *-initramfs.itb             内存启动调试
+#   *-initramfs.itb             救砖/首刷（TFTP/TTL 加载，不落盘）
 
 name: Build ZWRT SG350H dual-WAN
 
