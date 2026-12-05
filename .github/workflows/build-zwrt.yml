@@ -124,6 +124,33 @@ jobs:
           curl -sfL -o files/root/luci-app-nikki-concord.apk "https://github.com/user-7392/nikki-concord/releases/download/v0.1.0-r50-lgbm/luci-app-nikki-concord-0.1.0l-r50.apk"
           ls -lh files/root/
 
+      - name: Remove BootstrapDark / BootstrapLight theme entries
+        working-directory: /mnt/zwrt
+        run: |
+          mkdir -p files/etc/uci-defaults
+          cat > files/etc/uci-defaults/31-remove-bootstrap-variants <<'EOF'
+          #!/bin/sh
+          # Remove BootstrapDark / BootstrapLight from the LuCI theme list (user 2026-12-05).
+          # luci-theme-bootstrap registers all three variants; only plain Bootstrap stays.
+          changed=0
+          for t in BootstrapDark BootstrapLight; do
+            if uci -q get "luci.themes.$t" >/dev/null 2>&1; then
+              uci delete "luci.themes.$t"
+              changed=1
+            fi
+          done
+          case "$(uci -q get luci.main.mediaurlbase)" in
+            /luci-static/bootstrap-dark|/luci-static/bootstrap-light)
+              uci set luci.main.mediaurlbase=/luci-static/design
+              changed=1
+              ;;
+          esac
+          [ "$changed" = 1 ] && uci commit luci
+          exit 0
+          EOF
+          chmod 755 files/etc/uci-defaults/31-remove-bootstrap-variants
+          ls -l files/etc/uci-defaults/
+
       - name: Build
         working-directory: /mnt/zwrt
         run: |
