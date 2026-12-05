@@ -67,6 +67,13 @@ jobs:
           cp -a "$GITHUB_WORKSPACE/." /mnt/zwrt/
           df -h /mnt
 
+      - name: Add Vantage feed (luci-theme-vantage + dashboard)
+        working-directory: /mnt/zwrt
+        run: |
+          grep -q 'anothaDev/luci-theme-vantage' feeds.conf.default || \
+            echo 'src-git vantage https://github.com/anothaDev/luci-theme-vantage.git' >> feeds.conf.default
+          grep vantage feeds.conf.default
+
       - name: Update & install feeds
         working-directory: /mnt/zwrt
         run: |
