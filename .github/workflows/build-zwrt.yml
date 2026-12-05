@@ -1,4 +1,4 @@
-# GitHub Actions 云端编译 ZWRT（STAR SG350H，双WAN + Lucky + Tailscale + IPTV）
+# GitHub Actions 云端编译 ZWRT（STAR SG350H，双WAN + Lucky + Tailscale + IPTV + Nikki Concord）
 #
 # 触发方式：
 #   * 每周五 22:00 UTC（北京周六 06:00）自动编译上游最新源码
@@ -117,6 +117,13 @@ jobs:
           key: zwrt-dl-${{ hashFiles('sg350h-dualwan.config') }}
           restore-keys: zwrt-dl-
 
+      - name: Add Nikki Concord (.apk into image)
+        working-directory: /mnt/zwrt
+        run: |
+          mkdir -p files/root
+          curl -sfL -o files/root/luci-app-nikki-concord.apk "https://github.com/user-7392/nikki-concord/releases/download/v0.1.0-r50-lgbm/luci-app-nikki-concord-0.1.0l-r50.apk"
+          ls -lh files/root/
+
       - name: Build
         working-directory: /mnt/zwrt
         run: |
@@ -128,6 +135,7 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/out"
           cp /mnt/zwrt/bin/targets/zte/zx279133/*.bin "$GITHUB_WORKSPACE/out/" 2>/dev/null || true
           cp /mnt/zwrt/bin/targets/zte/zx279133/*.itb "$GITHUB_WORKSPACE/out/" 2>/dev/null || true
+          cp /mnt/zwrt/files/root/*.apk "$GITHUB_WORKSPACE/out/" 2>/dev/null || true
           cd "$GITHUB_WORKSPACE/out" && sha256sum * > SHA256SUMS.txt
           ls -lh "$GITHUB_WORKSPACE/out/"
           df -h / /mnt
