@@ -158,6 +158,13 @@ jobs:
           chmod 755 files/etc/uci-defaults/31-remove-bootstrap-variants
           ls -l files/etc/uci-defaults/
 
+      - name: Default Vantage to light mode (white)
+        working-directory: /mnt/zwrt
+        run: |
+          mkdir -p files/etc/config
+          printf '%s\n' "config appearance 'appearance'" "\toption theme 'light'" > files/etc/config/vantage_theme
+          cat files/etc/config/vantage_theme
+
       - name: Build
         working-directory: /mnt/zwrt
         run: |
