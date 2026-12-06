@@ -80,6 +80,33 @@ jobs:
           ./scripts/feeds update -a
           ./scripts/feeds install -a
 
+      - name: Add Maofan + Carbon themes (kenzok8 sparse-checkout) + drop Bootstrap dep + Argon brand CSS
+        working-directory: /mnt/zwrt
+        run: |
+          # kenzok8: sparse-checkout only the two theme dirs (do NOT add the whole 153 MB feed)
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/kenzok8/openwrt-packages.git /tmp/kenzok8
+          cd /tmp/kenzok8
+          git sparse-checkout set luci-theme-maofan luci-theme-carbon
+          cd /mnt/zwrt
+          mkdir -p package/custom
+          cp -r /tmp/kenzok8/luci-theme-maofan /tmp/kenzok8/luci-theme-carbon package/custom/
+          ls package/custom/luci-theme-maofan/Makefile package/custom/luci-theme-carbon/Makefile
+          # Bootstrap: luci-light hard-depends on it; drop that dependency line (fail fast if format changed)
+          sed -i '/+luci-theme-bootstrap/d' feeds/luci/collections/luci-light/Makefile
+          if grep -q 'luci-theme-bootstrap' feeds/luci/collections/luci-light/Makefile; then
+            echo "ERROR: luci-theme-bootstrap still in luci-light Makefile" >&2
+            exit 1
+          fi
+          # Argon brand: one line, 1.5rem (measured to fit 160px at ~19% margin)
+          cat >> feeds/luci/themes/luci-theme-argon/htdocs/luci-static/argon/css/cascade.css <<'EOF'
+          .main-left .sidenav-header .brand {
+              white-space: nowrap;
+              font-size: 1.5rem;
+              font-weight: 400;
+          }
+          EOF
+          tail -6 feeds/luci/themes/luci-theme-argon/htdocs/luci-static/argon/css/cascade.css
+
       - name: Add Lucky (official standard build)
         working-directory: /mnt/zwrt
         run: |
@@ -131,31 +158,63 @@ jobs:
           curl -sfL -o files/root/luci-app-nikki-concord.apk "https://github.com/user-7392/nikki-concord/releases/download/v0.1.0-r50-lgbm/luci-app-nikki-concord-0.1.0l-r50.apk"
           ls -lh files/root/
 
-      - name: Remove BootstrapDark / BootstrapLight theme entries
+      - name: Add v2 first-boot scripts (Nikki autoinstall, Argon default, SSH prompt)
         working-directory: /mnt/zwrt
         run: |
           mkdir -p files/etc/uci-defaults
-          cat > files/etc/uci-defaults/31-remove-bootstrap-variants <<'EOF'
+          cat > files/etc/uci-defaults/99-nikki-autoinstall <<'EOF'
           #!/bin/sh
-          # Remove BootstrapDark / BootstrapLight from the LuCI theme list (user 2026-12-05).
-          # luci-theme-bootstrap registers all three variants; only plain Bootstrap stays.
-          changed=0
-          for t in BootstrapDark BootstrapLight; do
-            if uci -q get "luci.themes.$t" >/dev/null 2>&1; then
-              uci delete "luci.themes.$t"
-              changed=1
+          # Auto-install Nikki Concord at first boot (user 2026-12-06 v2).
+          # - If not installed and the .apk is present, install it.
+          # - Fresh install only: clear the dashboard API secret so zashboard opens directly.
+          # - Keep-config upgrade: existing /etc/config/nikkic is preserved (apk keeps modified configs; backup/restore as safety net).
+          # - Never blocks boot; failures are only logged.
+          [ -x /etc/init.d/nikkic ] && exit 0
+          [ -f /root/luci-app-nikki-concord.apk ] || exit 0
+          logger -t nikki-autoinstall "installing luci-app-nikki-concord"
+          fresh=1
+          [ -f /etc/config/nikkic ] && fresh=0
+          [ "$fresh" = 0 ] && cp /etc/config/nikkic /tmp/nikkic.bak
+          if apk add --allow-untrusted /root/luci-app-nikki-concord.apk; then
+            if [ "$fresh" = 1 ]; then
+              if uci -q get nikkic.mixin >/dev/null 2>&1; then
+                uci set nikkic.mixin.api_secret=''
+                uci commit nikkic
+              fi
+              logger -t nikki-autoinstall "fresh install: API secret cleared"
+            else
+              if [ -f /tmp/nikkic.bak ] && ! cmp -s /tmp/nikkic.bak /etc/config/nikkic; then
+                cp /tmp/nikkic.bak /etc/config/nikkic
+                logger -t nikki-autoinstall "restored /etc/config/nikkic from backup"
+              fi
             fi
-          done
-          case "$(uci -q get luci.main.mediaurlbase)" in
-            /luci-static/bootstrap-dark|/luci-static/bootstrap-light)
-              uci set luci.main.mediaurlbase=/luci-static/design
-              changed=1
-              ;;
-          esac
-          [ "$changed" = 1 ] && uci commit luci
+            rm -f /root/luci-app-nikki-concord.apk
+            /etc/init.d/nikkic enable 2>/dev/null
+            /etc/init.d/nikkic start 2>/dev/null || true
+            logger -t nikki-autoinstall "installed OK"
+          else
+            logger -t nikki-autoinstall "apk add failed, .apk kept in /root/ for manual install"
+          fi
           exit 0
           EOF
-          chmod 755 files/etc/uci-defaults/31-remove-bootstrap-variants
+          cat > files/etc/uci-defaults/99-zz-set-argon-default <<'EOF'
+          #!/bin/sh
+          # Set Argon as the default LuCI theme (user 2026-12-06 v2).
+          # Runs after upstream 99-zx279133-theme (99-zz sorts after 99-zx), so it wins.
+          uci set luci.main.mediaurlbase=/luci-static/argon
+          uci commit luci
+          exit 0
+          EOF
+          cat > files/etc/uci-defaults/99-ssh-prompt-color <<'EOF'
+          #!/bin/sh
+          # Green root@host prompt, blue path (user 2026-12-06 v2).
+          # Appends once to /etc/profile (marker comment avoids duplicates).
+          if ! grep -q '# v2-green-prompt' /etc/profile 2>/dev/null; then
+            printf '%s\n' '# v2-green-prompt (2026-12-06)' "export PS1='\\[\\033[01;32m\\]\\u@\\h\\[\\033[00m\\]:\\[\\033[01;34m\\]\\w\\[\\033[00m\\]# '" >> /etc/profile
+          fi
+          exit 0
+          EOF
+          chmod 755 files/etc/uci-defaults/99-nikki-autoinstall files/etc/uci-defaults/99-zz-set-argon-default files/etc/uci-defaults/99-ssh-prompt-color
           ls -l files/etc/uci-defaults/
 
       - name: Default Vantage to light mode (white)
