@@ -80,7 +80,7 @@ jobs:
           ./scripts/feeds update -a
           ./scripts/feeds install -a
 
-      - name: Add Maofan + Carbon themes (kenzok8 sparse-checkout) + drop Bootstrap dep + Argon brand CSS
+      - name: Add Maofan + Carbon themes (kenzok8 sparse-checkout) + Argon brand CSS
         working-directory: /mnt/zwrt
         run: |
           # kenzok8: sparse-checkout only the two theme dirs (do NOT add the whole 153 MB feed)
@@ -91,12 +91,6 @@ jobs:
           mkdir -p package/custom
           cp -r /tmp/kenzok8/luci-theme-maofan /tmp/kenzok8/luci-theme-carbon package/custom/
           ls package/custom/luci-theme-maofan/Makefile package/custom/luci-theme-carbon/Makefile
-          # Bootstrap: luci-light hard-depends on it; drop that dependency line (fail fast if format changed)
-          sed -i '/+luci-theme-bootstrap/d' feeds/luci/collections/luci-light/Makefile
-          if grep -q 'luci-theme-bootstrap' feeds/luci/collections/luci-light/Makefile; then
-            echo "ERROR: luci-theme-bootstrap still in luci-light Makefile" >&2
-            exit 1
-          fi
           # Argon brand: one line, 1.5rem (measured to fit 160px at ~19% margin)
           cat >> feeds/luci/themes/luci-theme-argon/htdocs/luci-static/argon/css/cascade.css <<'EOF'
           .main-left .sidenav-header .brand {
