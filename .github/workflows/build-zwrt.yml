@@ -80,17 +80,17 @@ jobs:
           ./scripts/feeds update -a
           ./scripts/feeds install -a
 
-      - name: Add Maofan + Carbon themes (kenzok8 sparse-checkout) + Argon brand CSS
+      - name: Add Maofan theme (kenzok8 sparse-checkout) + Argon brand CSS
         working-directory: /mnt/zwrt
         run: |
-          # kenzok8: sparse-checkout only the two theme dirs (do NOT add the whole 153 MB feed)
+          # kenzok8: sparse-checkout only the Maofan theme dir (do NOT add the whole 153 MB feed)
           git clone --depth 1 --filter=blob:none --sparse https://github.com/kenzok8/openwrt-packages.git /tmp/kenzok8
           cd /tmp/kenzok8
-          git sparse-checkout set luci-theme-maofan luci-theme-carbon
+          git sparse-checkout set luci-theme-maofan
           cd /mnt/zwrt
           mkdir -p package/custom
-          cp -r /tmp/kenzok8/luci-theme-maofan /tmp/kenzok8/luci-theme-carbon package/custom/
-          ls package/custom/luci-theme-maofan/Makefile package/custom/luci-theme-carbon/Makefile
+          cp -r /tmp/kenzok8/luci-theme-maofan package/custom/
+          ls package/custom/luci-theme-maofan/Makefile
           # Argon brand: one line, 1.5rem (measured to fit 160px at ~19% margin)
           cat >> feeds/luci/themes/luci-theme-argon/htdocs/luci-static/argon/css/cascade.css <<'EOF'
           .main-left .sidenav-header .brand {
